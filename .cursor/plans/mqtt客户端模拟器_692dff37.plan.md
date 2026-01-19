@@ -525,6 +525,406 @@ ChatPage将包含：
 
 当前实现：基础UI框架，MCP调用接口预留，实际功能待后续实现。
 
+## 9. MQTT订阅层设计（消息监控调试）
+
+### 9.1 功能概述
+
+MQTT订阅层用于实时监控和调试模拟器发送的消息，提供以下核心功能：
+
+- **实时消息订阅**：独立的MQTT订阅客户端，监听指定主题的消息
+- **消息实时展示**：通过WebSocket将消息推送到前端实时显示
+- **消息过滤**：支持按主题、设备ID、消息内容过滤
+- **消息历史**：缓存最近N条消息，支持查看历史记录
+- **统计分析**：消息数量统计、频率分析、错误统计
+- **格式化显示**：JSON格式化、语法高亮、字段展开/折叠
+
+### 9.2 架构设计
+
+#### 系统架构图（含订阅层）
+
+```mermaid
+graph TB
+    subgraph frontend[Vue前端应用]
+        ConfigPage[配置页面]
+        MonitorPage[设备监控]
+        MessageMonitorPage[消息监控<br/>新增]
+        APIService[API服务层]
+        MessageWSClient[消息WebSocket客户端<br/>新增]
+    end
+    
+    subgraph backend[Spring Boot后端]
+        RESTController[REST控制器]
+        SimulatorCore[模拟器核心]
+        MqttSubscriber[MQTT订阅器<br/>新增]
+        MessageWSHandler[消息WebSocket处理器<br/>新增]
+        MessageBuffer[消息缓冲区<br/>新增]
+    end
+    
+    subgraph devices[模拟设备]
+        Device1[设备1]
+        Device2[设备2]
+        DeviceN[设备N]
+    end
+    
+    subgraph external[外部系统]
+        MQTTBroker[MQTT Broker]
+    end
+    
+    ConfigPage --> APIService
+    MonitorPage --> APIService
+    MessageMonitorPage --> MessageWSClient
+    
+    APIService --> RESTController
+    MessageWSClient --> MessageWSHandler
+    
+    RESTController --> SimulatorCore
+    RESTController --> MqttSubscriber
+    
+    SimulatorCore --> Device1
+    SimulatorCore --> Device2
+    SimulatorCore --> DeviceN
+    
+    Device1 -->|publish| MQTTBroker
+    Device2 -->|publish| MQTTBroker
+    DeviceN -->|publish| MQTTBroker
+    
+    MQTTBroker -->|subscribe| MqttSubscriber
+    MqttSubscriber --> MessageBuffer
+    MessageBuffer --> MessageWSHandler
+    
+    style MqttSubscriber fill:#ccffcc,stroke:#00aa00
+    style MessageWSHandler fill:#ccffcc,stroke:#00aa00
+    style MessageBuffer fill:#ccffcc,stroke:#00aa00
+    style MessageMonitorPage fill:#ccffcc,stroke:#00aa00
+    style MessageWSClient fill:#ccffcc,stroke:#00aa00
+```
+
+### 9.3 后端组件设计
+
+#### MqttSubscriber（MQTT订阅器）
+
+```java
+public class MqttSubscriber {
+    // 订阅MQTT主题并接收消息
+    - subscribeTopic(String topic, int qos)
+    - unsubscribeTopic(String topic)
+    - start()  // 启动订阅客户端
+    - stop()   // 停止订阅客户端
+    - isConnected()
+    - getSubscribedTopics()
+}
+```
+
+**职责**：
+- 创建独立的MQTT订阅客户端（与发送设备的客户端分离）
+- 订阅指定主题（支持通配符，如 `iot/devices/+/data`）
+- 接收并解析MQTT消息
+- 将消息放入MessageBuffer
+
+#### MessageBuffer（消息缓冲区）
+
+```java
+public class MessageBuffer {
+    // 环形缓冲区，保存最近的消息
+    - addMessage(MqttMessageDTO message)
+    - getRecentMessages(int limit)
+    - getMessagesByFilter(MessageFilter filter)
+    - clear()
+    - getSize()
+    - getCapacity()
+}
+```
+
+**职责**：
+- 使用环形缓冲区存储最近N条消息（默认1000条）
+- 提供消息查询和过滤功能
+- 线程安全的消息读写
+
+#### MessageWebSocketHandler（消息WebSocket处理器）
+
+```java
+public class MessageWebSocketHandler {
+    // WebSocket处理器，推送消息到前端
+    - handleTextMessage(WebSocketSession session, TextMessage message)
+    - afterConnectionEstablished(WebSocketSession session)
+    - afterConnectionClosed(WebSocketSession session, CloseStatus status)
+    - broadcastMessage(MqttMessageDTO message)  // 广播消息给所有连接的客户端
+}
+```
+
+**职责**：
+- 管理WebSocket连接
+- 实时推送新消息到前端
+- 支持客户端订阅过滤条件
+
+#### MqttMessageDTO（消息数据传输对象）
+
+```java
+public class MqttMessageDTO {
+    private String messageId;      // 消息ID（UUID）
+    private String topic;          // 主题
+    private String payload;        // 消息内容
+    private int qos;              // QoS等级
+    private boolean retained;     // 是否保留消息
+    private long timestamp;       // 接收时间戳
+    private String deviceId;      // 设备ID（从主题或payload解析）
+}
+```
+
+#### SubscriberController（订阅管理REST API）
+
+```java
+@RestController
+@RequestMapping("/api/subscriber")
+public class SubscriberController {
+    
+    // 启动订阅
+    POST /api/subscriber/start
+    
+    // 停止订阅
+    POST /api/subscriber/stop
+    
+    // 订阅主题
+    POST /api/subscriber/topics
+    Body: { "topic": "iot/devices/+/data", "qos": 1 }
+    
+    // 取消订阅主题
+    DELETE /api/subscriber/topics/{topic}
+    
+    // 获取订阅状态
+    GET /api/subscriber/status
+    Response: { "connected": true, "topics": [...], "messageCount": 1234 }
+    
+    // 获取消息历史
+    GET /api/subscriber/messages?limit=100&topic=xxx&deviceId=xxx
+    
+    // 清空消息历史
+    DELETE /api/subscriber/messages
+    
+    // 获取消息统计
+    GET /api/subscriber/stats
+    Response: { 
+        "totalMessages": 1234, 
+        "messageRate": 10.5,  // 消息/秒
+        "topicStats": {...}
+    }
+}
+```
+
+### 9.4 前端组件设计
+
+#### MessageMonitorPage（消息监控页面）
+
+**布局结构**：
+```
+┌─────────────────────────────────────────────────┐
+│  消息监控                                        │
+├─────────────────────────────────────────────────┤
+│  [订阅配置]  [统计信息]  [过滤器]  [操作按钮]   │
+├─────────────────────────────────────────────────┤
+│                                                  │
+│  消息列表（实时更新）                             │
+│  ┌───────────────────────────────────────┐     │
+│  │ 时间 | 设备ID | 主题 | 消息内容 | QoS  │     │
+│  ├───────────────────────────────────────┤     │
+│  │ [消息1] [展开] [复制] [详情]          │     │
+│  │ [消息2] [展开] [复制] [详情]          │     │
+│  │ ...                                    │     │
+│  └───────────────────────────────────────┘     │
+│                                                  │
+└─────────────────────────────────────────────────┘
+```
+
+**功能模块**：
+1. **订阅配置区**
+   - 订阅主题输入（支持通配符）
+   - QoS选择
+   - 启动/停止订阅按钮
+   - 连接状态指示
+
+2. **统计信息区**
+   - 总消息数
+   - 消息速率（消息/秒）
+   - 按主题分组统计
+   - 按设备分组统计
+
+3. **过滤器区**
+   - 主题过滤
+   - 设备ID过滤
+   - 时间范围过滤
+   - 内容搜索
+
+4. **消息列表区**
+   - 实时滚动显示新消息
+   - JSON格式化和语法高亮
+   - 消息展开/折叠
+   - 单条消息操作（复制、详情）
+
+5. **操作按钮区**
+   - 暂停/继续刷新
+   - 清空消息列表
+   - 导出消息（JSON/CSV）
+   - 自动滚动开关
+
+#### MessageList（消息列表组件）
+
+```vue
+<MessageList
+  :messages="messages"
+  :auto-scroll="true"
+  @message-click="handleMessageClick"
+  @copy-message="handleCopyMessage"
+/>
+```
+
+#### MessageFilter（消息过滤组件）
+
+```vue
+<MessageFilter
+  v-model:topic="filterTopic"
+  v-model:device-id="filterDeviceId"
+  v-model:time-range="filterTimeRange"
+  @filter-change="handleFilterChange"
+/>
+```
+
+#### MessageStats（消息统计组件）
+
+```vue
+<MessageStats
+  :total-messages="stats.totalMessages"
+  :message-rate="stats.messageRate"
+  :topic-stats="stats.topicStats"
+  :device-stats="stats.deviceStats"
+/>
+```
+
+### 9.5 WebSocket消息格式
+
+#### 客户端 -> 服务端（订阅过滤）
+
+```json
+{
+  "type": "subscribe_filter",
+  "filter": {
+    "topic": "iot/devices/+/data",
+    "deviceId": "device_1",
+    "payloadContains": "temperature"
+  }
+}
+```
+
+#### 服务端 -> 客户端（消息推送）
+
+```json
+{
+  "type": "mqtt_message",
+  "data": {
+    "messageId": "uuid-xxx",
+    "topic": "iot/devices/device_1/data",
+    "payload": "{\"deviceId\":\"device_1\",\"temperature\":25.5}",
+    "qos": 1,
+    "retained": false,
+    "timestamp": 1705823456789,
+    "deviceId": "device_1"
+  }
+}
+```
+
+#### 服务端 -> 客户端（统计信息）
+
+```json
+{
+  "type": "statistics",
+  "data": {
+    "totalMessages": 1234,
+    "messageRate": 10.5,
+    "topicStats": {
+      "iot/devices/device_1/data": 500,
+      "iot/devices/device_2/data": 734
+    }
+  }
+}
+```
+
+### 9.6 配置选项
+
+在 `application.yml` 中添加订阅器配置：
+
+```yaml
+simulator:
+  subscriber:
+    enabled: true                              # 是否启用订阅功能
+    client-id: "simulator-subscriber"          # 订阅客户端ID
+    default-topic: "iot/devices/+/data"       # 默认订阅主题（支持通配符）
+    qos: 1                                     # 默认QoS
+    buffer-size: 1000                          # 消息缓冲区大小
+    auto-start: false                          # 启动时是否自动开始订阅
+```
+
+### 9.7 实现步骤
+
+1. **后端开发**
+   - [ ] 实现 MqttSubscriber 订阅客户端
+   - [ ] 实现 MessageBuffer 消息缓冲区（环形队列）
+   - [ ] 实现 MessageWebSocketHandler WebSocket处理器
+   - [ ] 实现 SubscriberController REST API
+   - [ ] 实现 MqttMessageDTO 和相关实体类
+   - [ ] 添加订阅器配置项到 application.yml
+   - [ ] 单元测试和集成测试
+
+2. **前端开发**
+   - [ ] 创建 MessageMonitorPage 页面
+   - [ ] 实现 MessageList 消息列表组件
+   - [ ] 实现 MessageFilter 过滤组件
+   - [ ] 实现 MessageStats 统计组件
+   - [ ] 实现 WebSocket 消息订阅服务
+   - [ ] 添加消息监控到路由和菜单
+   - [ ] 实现消息格式化和JSON高亮
+
+3. **功能增强**
+   - [ ] 消息导出功能（JSON、CSV格式）
+   - [ ] 消息搜索功能
+   - [ ] 消息详情弹窗
+   - [ ] 主题订阅管理（多主题订阅）
+   - [ ] 消息统计图表（ECharts）
+
+### 9.8 使用场景
+
+1. **开发调试**
+   - 查看设备发送的实际消息内容
+   - 验证数据格式是否正确
+   - 检查消息发送频率
+
+2. **问题排查**
+   - 查看特定设备的消息历史
+   - 分析消息发送异常
+   - 对比不同设备的消息内容
+
+3. **性能监控**
+   - 监控消息发送速率
+   - 统计各主题的消息数量
+   - 分析消息分布情况
+
+### 9.9 技术要点
+
+1. **订阅客户端与发送客户端分离**
+   - 使用不同的 client-id
+   - 避免相互影响
+
+2. **消息缓冲区设计**
+   - 使用环形队列，避免内存溢出
+   - 线程安全的读写操作
+
+3. **WebSocket推送优化**
+   - 批量推送减少推送频率
+   - 支持客户端侧过滤减少带宽
+
+4. **前端性能优化**
+   - 虚拟滚动处理大量消息
+   - 消息懒加载
+   - 防抖和节流
+
 ## 扩展性设计
 
 - 协议扩展: 通过实现Protocol接口添加新协议（如CoAP、HTTP等）
@@ -533,3 +933,4 @@ ChatPage将包含：
 - 发送策略扩展: 通过实现SendStrategy接口添加新的发送策略
 - MCP能力扩展: 通过实现MCPService和MCPAdapter接口，将模拟器能力暴露为MCP服务
 - 前端Chat扩展: 通过mcpService.js调用后端MCP接口，实现自然语言交互控制模拟器
+- **消息订阅扩展**: 支持多种消息协议的订阅和监控（MQTT、AMQP、Kafka等）
