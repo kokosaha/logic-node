@@ -182,6 +182,23 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   }
   
   /**
+   * 获取订阅客户端详情
+   */
+  const fetchSubscriberInfo = async (subscriberId) => {
+    try {
+      const response = await subscriberService.getSubscriberInfo(subscriberId)
+      if (response.data.success) {
+        return response.data.data
+      } else {
+        throw new Error(response.data.message || '获取详情失败')
+      }
+    } catch (err) {
+      console.error('获取订阅客户端详情失败:', err)
+      throw err
+    }
+  }
+  
+  /**
    * 获取订阅客户端统计信息
    */
   const fetchStatistics = async (subscriberId) => {
@@ -255,6 +272,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
     
     // 方法
     fetchSubscribers,
+    fetchSubscriberInfo,
     createSubscriber,
     updateSubscriber,
     deleteSubscriber,
