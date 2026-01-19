@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # MQTT Broker - Mosquitto
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: iot-mosquitto
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # WebSocket
+    volumes:
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    networks:
+      - iot-network
+    restart: unless-stopped
+
+  # IoT Simulator
+  iot-simulator:
+    image: iot-simulator:1.0.0
+    container_name: iot-simulator
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"   # Web界面
+    environment:
+      - SERVER_PORT=8080
+      - MQTT_BROKER_URL=tcp://mosquitto:1883
+      - TZ=Asia/Shanghai
+      # 可选配置
+      # - MQTT_USERNAME=admin
+      # - MQTT_PASSWORD=password
+      # - THREAD_POOL_CORE_SIZE=10
+      # - THREAD_POOL_MAX_SIZE=50
+    volumes:
+      # 挂载日志目录（可选）
+      - ./logs:/app/logs
+      # 挂载配置文件（可选）
+      # - ./config:/app/config
+    depends_on:
+      - mosquitto
+    networks:
+      - iot-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+# 网络配置
+networks:
+  iot-network:
+    driver: bridge
+
+# 数据卷
+volumes:
+  mosquitto-data:
+    driver: local
+  mosquitto-log:
+    driver: local
