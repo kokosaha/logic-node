@@ -1,0 +1,61 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: iot-simulator
+  
+  # 静态资源配置（用于前端部署）
+  web:
+    resources:
+      static-locations: classpath:/static/
+  
+  # Jackson配置
+  jackson:
+    time-zone: GMT+8
+    date-format: yyyy-MM-dd HH:mm:ss
+    serialization:
+      write-dates-as-timestamps: false
+
+# Actuator健康检查配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    livenessState:
+      enabled: true
+    readinessState:
+      enabled: true
+
+# 模拟器配置（支持环境变量覆盖）
+simulator:
+  mqtt:
+    broker-url: ${MQTT_BROKER_URL:tcp://localhost:1883}
+    username: ${MQTT_USERNAME:}
+    password: ${MQTT_PASSWORD:}
+    client-id-prefix: ${MQTT_CLIENT_ID_PREFIX:device_}
+    qos: ${MQTT_QOS:1}
+    clean-session: ${MQTT_CLEAN_SESSION:true}
+    connection-timeout: ${MQTT_CONNECTION_TIMEOUT:30}
+    keep-alive-interval: ${MQTT_KEEP_ALIVE_INTERVAL:60}
+  
+  thread-pool:
+    core-size: ${THREAD_POOL_CORE_SIZE:10}
+    max-size: ${THREAD_POOL_MAX_SIZE:50}
+    queue-capacity: ${THREAD_POOL_QUEUE_CAPACITY:100}
+  
+  config:
+    file-path: ${CONFIG_FILE_PATH:classpath:config/simulator-config.json}
+
+# 日志配置
+logging:
+  level:
+    root: INFO
+    com.iot.simulator: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
