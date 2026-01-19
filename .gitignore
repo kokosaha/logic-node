@@ -1,0 +1,23 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+.DS_Store
+
+# Backend - Maven
+backend/target/
+backend/logs/
+
+# Frontend - Node.js
+frontend/node_modules/
+frontend/dist/
+frontend/package-lock.json
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
