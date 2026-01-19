@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, triggerRef } from 'vue'
 import * as messageService from '../services/messageService'
 import websocketService from '../services/websocket'
 
@@ -105,8 +105,9 @@ export const useMessageStore = defineStore('message', () => {
       
       if (response.data.code === 200) {
         const messages = response.data.data || []
-        messagesBySubscriber.value[subscriberId] = messages
-        console.log(`📥 加载消息历史: ${subscriberId}, 数量: ${messages.length}`)
+        // 反转消息顺序，让最新的消息在前面
+        messagesBySubscriber.value[subscriberId] = messages.reverse()
+        console.log(`📥 加载消息历史: ${subscriberId}, 数量: ${messages.length}, 最新消息在前`)
       } else {
         error.value = response.data.message || '加载失败'
       }
@@ -130,7 +131,8 @@ export const useMessageStore = defineStore('message', () => {
     console.log('📩 收到WebSocket推送消息:', {
       subscriberId: message.subscriberId,
       topic: message.topic,
-      messageId: message.messageId
+      messageId: message.messageId,
+      timestamp: message.timestamp
     })
     
     const subscriberId = message.subscriberId
@@ -138,17 +140,27 @@ export const useMessageStore = defineStore('message', () => {
     // 确保订阅客户端有消息数组
     if (!messagesBySubscriber.value[subscriberId]) {
       messagesBySubscriber.value[subscriberId] = []
+      console.log(`🆕 创建新的消息数组: ${subscriberId}`)
     }
     
-    // 添加到列表开头
-    messagesBySubscriber.value[subscriberId].unshift(message)
+    // 获取当前数组的副本
+    const currentArray = [...messagesBySubscriber.value[subscriberId]]
+    
+    // 添加到列表开头（最新消息在前）
+    currentArray.unshift(message)
     
     // 限制消息数量（保留最近1000条）
-    if (messagesBySubscriber.value[subscriberId].length > 1000) {
-      messagesBySubscriber.value[subscriberId].pop()
+    if (currentArray.length > 1000) {
+      currentArray.pop()
     }
     
-    console.log(`✅ 消息已添加到 ${subscriberId}，当前消息数: ${messagesBySubscriber.value[subscriberId].length}`)
+    // 重新赋值整个数组以触发响应式更新
+    messagesBySubscriber.value[subscriberId] = currentArray
+    
+    // 强制触发 ref 的响应式更新
+    triggerRef(messagesBySubscriber)
+    
+    console.log(`✅ 消息已添加并触发更新: ${subscriberId}, 当前消息数: ${currentArray.length}, messageId: ${message.messageId}`)
   }
   
   /**

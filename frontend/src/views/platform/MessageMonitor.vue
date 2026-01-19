@@ -80,6 +80,12 @@
         <el-col :span="6">
           <el-space wrap style="float: right">
             <el-button
+              type="primary"
+              :icon="Refresh"
+              @click="handleRefresh"
+              :loading="messageStore.loading"
+            >刷新</el-button>
+            <el-button
               :type="messageStore.paused ? 'success' : 'warning'"
               :icon="messageStore.paused ? VideoPlay : VideoPause"
               @click="messageStore.togglePause()"
@@ -177,11 +183,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, watchEffect } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, VideoPlay, VideoPause, Delete, Download, Warning,
-  CircleCheck, CircleClose, CopyDocument
+  CircleCheck, CircleClose, CopyDocument, Refresh
 } from '@element-plus/icons-vue'
 import { useSubscriberStore } from '@/stores/subscriber'
 import { useMessageStore } from '@/stores/message'
@@ -237,6 +243,26 @@ const handleSubscriberChange = async (subscriberId) => {
   expanded.value = {}
 }
 
+// 手动刷新消息
+const handleRefresh = async () => {
+  if (!currentSubscriberId.value) {
+    ElMessage.warning('请先选择订阅客户端')
+    return
+  }
+  
+  try {
+    console.log('🔄 手动刷新消息列表')
+    await messageStore.fetchMessages(currentSubscriberId.value)
+    ElMessage.success('刷新成功')
+    // 刷新后滚动到顶部
+    nextTick(() => {
+      scrollToTop()
+    })
+  } catch (error) {
+    ElMessage.error(error.message || '刷新失败')
+  }
+}
+
 // 清空消息
 const handleClearMessages = () => {
   if (!currentSubscriberId.value) {
@@ -281,23 +307,60 @@ const handleExportMessages = () => {
   })
 }
 
-// 自动滚动到底部
-const scrollToBottom = () => {
-  if (!messageStore.autoScroll || !messagesContainer.value) return
+// 自动滚动到顶部（显示最新消息）
+const scrollToTop = () => {
+  if (!messageStore.autoScroll || !messagesContainer.value) {
+    console.log('⏸️ 自动滚动已禁用或容器未就绪')
+    return
+  }
   nextTick(() => {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+    messagesContainer.value.scrollTop = 0  // 滚动到顶部
+    console.log('⬆️ 已滚动到顶部显示最新消息')
   })
 }
 
-// 监听消息变化，自动滚动
-watch(() => messageStore.filteredMessages.length, () => {
-  scrollToBottom()
+// 使用 watchEffect 确保响应任何相关状态变化
+watchEffect(() => {
+  const messages = messageStore.filteredMessages
+  const count = messages.length
+  
+  if (count > 0) {
+    console.log(`🔄 消息列表自动更新检测: 共 ${count} 条消息`)
+    console.log(`   最新消息: ID=${messages[0].messageId}, 时间=${new Date(messages[0].timestamp).toLocaleTimeString()}`)
+    
+    // 自动滚动到顶部
+    nextTick(() => {
+      scrollToTop()
+    })
+  }
 })
+
+// 监听消息数量变化
+watch(() => messageStore.filteredMessages.length, (newCount, oldCount) => {
+  if (newCount !== oldCount) {
+    console.log(`📊 消息数量变化: ${oldCount} -> ${newCount}`)
+  }
+}, { immediate: false })
 
 // WebSocket消息处理
 const handleWebSocketMessage = (data) => {
-  console.log('🔔 MessageMonitor收到WebSocket消息:', data)
+  console.log('🔔 MessageMonitor收到WebSocket消息:', {
+    messageId: data.messageId,
+    topic: data.topic,
+    timestamp: data.timestamp,
+    subscriberId: data.subscriberId
+  })
+  
+  // 添加消息到store
   messageStore.addMessage(data)
+  
+  console.log(`💬 当前显示的消息数: ${messageStore.filteredMessages.length}`)
+  
+  // 多次尝试确保滚动成功
+  nextTick(() => {
+    scrollToTop()
+    setTimeout(() => scrollToTop(), 100)
+  })
 }
 
 onMounted(async () => {
