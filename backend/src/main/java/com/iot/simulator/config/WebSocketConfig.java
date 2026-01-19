@@ -1,5 +1,6 @@
-package com.iot.simulator.websocket;
+package com.iot.simulator.config;
 
+import com.iot.simulator.websocket.MessageWebSocketHandler;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
