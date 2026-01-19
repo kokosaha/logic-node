@@ -105,7 +105,8 @@ export const useMessageStore = defineStore('message', () => {
       
       if (response.data.code === 200) {
         const messages = response.data.data || []
-        messagesBySubscriber.value.set(subscriberId, messages)
+        messagesBySubscriber.value[subscriberId] = messages
+        console.log(`📥 加载消息历史: ${subscriberId}, 数量: ${messages.length}`)
       } else {
         error.value = response.data.message || '加载失败'
       }

@@ -202,6 +202,11 @@ class WebSocketService {
    */
   handleMessage(message) {
     const { type, data } = message
+    
+    console.log('📨 WebSocket收到消息:', {
+      type: type,
+      dataPreview: data
+    })
 
     // 调用注册的处理器
     if (this.messageHandlers.has(type)) {
@@ -209,9 +214,11 @@ class WebSocketService {
         try {
           handler(data, message)
         } catch (error) {
-          console.error('消息处理器执行失败:', error)
+          console.error('❌ WebSocket消息处理器执行失败:', error)
         }
       })
+    } else {
+      console.warn('⚠️ 没有处理器处理消息类型:', type)
     }
 
     // 通用处理器（处理所有消息）
