@@ -1,0 +1,433 @@
+<template>
+  <div class="message-monitor">
+    <!-- 订阅客户端选择和统计 -->
+    <el-card shadow="never" class="toolbar-card">
+      <el-row :gutter="20" align="middle">
+        <el-col :span="6">
+          <el-select
+            v-model="currentSubscriberId"
+            placeholder="选择订阅客户端"
+            style="width: 100%"
+            @change="handleSubscriberChange"
+          >
+            <el-option
+              v-for="sub in subscriberStore.subscribers"
+              :key="sub.subscriberId"
+              :label="sub.name"
+              :value="sub.subscriberId"
+            >
+              <span>{{ sub.name }}</span>
+              <el-tag v-if="sub.connected" type="success" size="small" style="margin-left: 10px">在线</el-tag>
+            </el-option>
+          </el-select>
+        </el-col>
+        <el-col :span="18">
+          <el-row :gutter="20">
+            <el-col :span="6">
+              <el-statistic title="总消息数" :value="messageStore.totalMessageCount" />
+            </el-col>
+            <el-col :span="6">
+              <el-statistic title="验证失败" :value="messageStore.invalidMessageCount">
+                <template #suffix>
+                  <el-icon color="#F56C6C"><Warning /></el-icon>
+                </template>
+              </el-statistic>
+            </el-col>
+            <el-col :span="6">
+              <el-statistic title="缓冲区使用" :value="bufferUsage" suffix="%" />
+            </el-col>
+            <el-col :span="6">
+              <el-tag :type="messageStore.paused ? 'warning' : 'success'" size="large">
+                {{ messageStore.paused ? '已暂停' : '接收中' }}
+              </el-tag>
+            </el-col>
+          </el-row>
+        </el-col>
+      </el-row>
+
+      <el-divider />
+
+      <!-- 过滤器和操作 -->
+      <el-row :gutter="20" align="middle">
+        <el-col :span="18">
+          <el-space wrap>
+            <el-input
+              v-model="filter.topic"
+              placeholder="过滤主题"
+              clearable
+              style="width: 200px"
+              :prefix-icon="Search"
+            />
+            <el-input
+              v-model="filter.deviceId"
+              placeholder="过滤设备ID"
+              clearable
+              style="width: 150px"
+            />
+            <el-select v-model="filter.isValid" placeholder="验证状态" clearable style="width: 120px">
+              <el-option label="全部" :value="null" />
+              <el-option label="验证通过" :value="true" />
+              <el-option label="验证失败" :value="false" />
+            </el-select>
+            <el-input
+              v-model="filter.payloadContains"
+              placeholder="内容包含"
+              clearable
+              style="width: 150px"
+            />
+          </el-space>
+        </el-col>
+        <el-col :span="6">
+          <el-space wrap style="float: right">
+            <el-button
+              :type="messageStore.paused ? 'success' : 'warning'"
+              :icon="messageStore.paused ? VideoPlay : VideoPause"
+              @click="messageStore.togglePause()"
+            >{{ messageStore.paused ? '继续' : '暂停' }}</el-button>
+            <el-button :icon="Delete" @click="handleClearMessages">清空</el-button>
+            <el-button :icon="Download" @click="handleExportMessages">导出</el-button>
+          </el-space>
+        </el-col>
+      </el-row>
+    </el-card>
+
+    <!-- 消息列表 -->
+    <el-card shadow="never" class="messages-card">
+      <div class="messages-header">
+        <span>消息列表 ({{ messageStore.filteredMessages.length }} 条)</span>
+        <el-switch
+          v-model="messageStore.autoScroll"
+          active-text="自动滚动"
+          @change="messageStore.toggleAutoScroll()"
+        />
+      </div>
+
+      <div ref="messagesContainer" class="messages-container">
+        <div
+          v-for="message in messageStore.filteredMessages"
+          :key="message.messageId"
+          class="message-item"
+          :class="{ 'message-invalid': message.validationResult && !message.validationResult.isValid }"
+        >
+          <div class="message-header">
+            <div class="message-meta">
+              <el-tag size="small" type="info">{{ formatTime(message.timestamp) }}</el-tag>
+              <el-tag size="small">{{ message.topic }}</el-tag>
+              <el-tag v-if="message.deviceId" size="small" type="warning">{{ message.deviceId }}</el-tag>
+              <el-tag size="small">QoS {{ message.qos }}</el-tag>
+              <el-tag
+                v-if="message.validationResult"
+                size="small"
+                :type="message.validationResult.isValid ? 'success' : 'danger'"
+              >
+                <el-icon><component :is="message.validationResult.isValid ? 'CircleCheck' : 'CircleClose'" /></el-icon>
+                {{ message.validationResult.isValid ? '验证通过' : '验证失败' }}
+              </el-tag>
+            </div>
+            <el-button
+              size="small"
+              text
+              :icon="expanded[message.messageId] ? 'ArrowUp' : 'ArrowDown'"
+              @click="toggleExpand(message.messageId)"
+            >{{ expanded[message.messageId] ? '收起' : '展开' }}</el-button>
+          </div>
+
+          <div v-if="expanded[message.messageId]" class="message-body">
+            <div class="payload-container">
+              <div class="payload-header">
+                <span>消息内容:</span>
+                <el-button size="small" text :icon="CopyDocument" @click="copyPayload(message.payload)">复制</el-button>
+              </div>
+              <pre class="payload-content">{{ formatJSON(message.payload) }}</pre>
+            </div>
+
+            <!-- 验证错误信息 -->
+            <div v-if="message.validationResult && !message.validationResult.isValid" class="validation-errors">
+              <div class="error-header">
+                <el-icon color="#F56C6C"><Warning /></el-icon>
+                验证错误:
+              </div>
+              <ul class="error-list">
+                <li v-for="(error, index) in message.validationResult.errors" :key="index">
+                  {{ error }}
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <el-empty v-if="messageStore.filteredMessages.length === 0" description="暂无消息" />
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  Search, VideoPlay, VideoPause, Delete, Download, Warning,
+  CircleCheck, CircleClose, CopyDocument
+} from '@element-plus/icons-vue'
+import { useSubscriberStore } from '@/stores/subscriber'
+import { useMessageStore } from '@/stores/message'
+import websocketService from '@/services/websocket'
+
+const subscriberStore = useSubscriberStore()
+const messageStore = useMessageStore()
+
+const currentSubscriberId = ref(null)
+const messagesContainer = ref(null)
+const expanded = ref({}) // 展开状态
+const filter = computed(() => messageStore.filter)
+const bufferUsage = computed(() => {
+  if (!messageStore.bufferStats) return 0
+  const stats = messageStore.bufferStats
+  return stats.capacity > 0 ? Math.round((stats.size / stats.capacity) * 100) : 0
+})
+
+// 格式化时间
+const formatTime = (timestamp) => {
+  const date = new Date(timestamp)
+  return date.toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+// 格式化JSON
+const formatJSON = (str) => {
+  try {
+    const obj = JSON.parse(str)
+    return JSON.stringify(obj, null, 2)
+  } catch {
+    return str
+  }
+}
+
+// 切换展开/收起
+const toggleExpand = (messageId) => {
+  expanded.value[messageId] = !expanded.value[messageId]
+}
+
+// 复制payload
+const copyPayload = async (payload) => {
+  try {
+    await navigator.clipboard.writeText(payload)
+    ElMessage.success('已复制到剪贴板')
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
+// 切换订阅客户端
+const handleSubscriberChange = async (subscriberId) => {
+  await messageStore.setCurrentSubscriber(subscriberId)
+  expanded.value = {}
+}
+
+// 清空消息
+const handleClearMessages = () => {
+  if (!currentSubscriberId.value) {
+    ElMessage.warning('请先选择订阅客户端')
+    return
+  }
+
+  ElMessageBox.confirm('确定要清空所有消息吗？', '清空确认', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      await messageStore.clearMessages(currentSubscriberId.value)
+      expanded.value = {}
+      ElMessage.success('清空成功')
+    } catch (error) {
+      ElMessage.error(error.message || '清空失败')
+    }
+  }).catch(() => {})
+}
+
+// 导出消息
+const handleExportMessages = () => {
+  if (!currentSubscriberId.value) {
+    ElMessage.warning('请先选择订阅客户端')
+    return
+  }
+
+  ElMessageBox.confirm('选择导出格式', '导出消息', {
+    confirmButtonText: 'JSON',
+    cancelButtonText: 'CSV',
+    distinguishCancelAndClose: true
+  }).then(() => {
+    messageStore.exportMessages(currentSubscriberId.value, 'json')
+    ElMessage.success('导出成功')
+  }).catch((action) => {
+    if (action === 'cancel') {
+      messageStore.exportMessages(currentSubscriberId.value, 'csv')
+      ElMessage.success('导出成功')
+    }
+  })
+}
+
+// 自动滚动到底部
+const scrollToBottom = () => {
+  if (!messageStore.autoScroll || !messagesContainer.value) return
+  nextTick(() => {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  })
+}
+
+// 监听消息变化，自动滚动
+watch(() => messageStore.filteredMessages.length, () => {
+  scrollToBottom()
+})
+
+// WebSocket消息处理
+const handleWebSocketMessage = (data) => {
+  messageStore.addMessage(data)
+}
+
+onMounted(async () => {
+  // 加载订阅客户端列表
+  await subscriberStore.fetchSubscribers()
+
+  // 如果有订阅客户端，默认选择第一个
+  if (subscriberStore.subscribers.length > 0) {
+    currentSubscriberId.value = subscriberStore.subscribers[0].subscriberId
+    await handleSubscriberChange(currentSubscriberId.value)
+  }
+
+  // 监听WebSocket消息
+  websocketService.on('mqtt_message', handleWebSocketMessage)
+})
+
+onUnmounted(() => {
+  websocketService.off('mqtt_message', handleWebSocketMessage)
+})
+</script>
+
+<style scoped>
+.message-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: calc(100vh - 140px);
+}
+
+.toolbar-card {
+  flex-shrink: 0;
+}
+
+.messages-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.messages-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #DCDFE6;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.messages-container {
+  flex: 1;
+  overflow-y: auto;
+  margin-top: 15px;
+  padding-right: 10px;
+}
+
+.message-item {
+  background: #fff;
+  border: 1px solid #EBEEF5;
+  border-radius: 4px;
+  padding: 12px;
+  margin-bottom: 10px;
+  transition: all 0.3s;
+}
+
+.message-item:hover {
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.message-invalid {
+  border-left: 3px solid #F56C6C;
+  background: #FEF0F0;
+}
+
+.message-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.message-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.message-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #DCDFE6;
+}
+
+.payload-container {
+  background: #F5F7FA;
+  border-radius: 4px;
+  padding: 10px;
+}
+
+.payload-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #606266;
+  font-weight: 600;
+}
+
+.payload-content {
+  margin: 0;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid #DCDFE6;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+.validation-errors {
+  margin-top: 12px;
+  padding: 10px;
+  background: #FEF0F0;
+  border-left: 3px solid #F56C6C;
+  border-radius: 4px;
+}
+
+.error-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: #F56C6C;
+  margin-bottom: 8px;
+}
+
+.error-list {
+  margin: 0;
+  padding-left: 20px;
+  color: #606266;
+  font-size: 12px;
+}
+
+.error-list li {
+  margin-bottom: 4px;
+}
+</style>
