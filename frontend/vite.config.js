@@ -16,10 +16,16 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      '/ws': {
+        target: 'ws://localhost:8080',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: '../backend/src/main/resources/static',  // 输出到后端静态资源目录
     assetsDir: 'assets',
+    emptyOutDir: true,  // 构建前清空目录
   },
 })

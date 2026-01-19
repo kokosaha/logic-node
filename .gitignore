@@ -14,6 +14,14 @@ frontend/node_modules/
 frontend/dist/
 frontend/package-lock.json
 
+# Frontend Maven Plugin - Node installation
+backend/target/node/
+backend/target/node_modules/
+
+# Frontend build output in backend resources
+backend/src/main/resources/static/
+!backend/src/main/resources/static/.gitkeep
+
 # Logs
 *.log
 logs/
