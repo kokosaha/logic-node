@@ -9,6 +9,7 @@ import org.json.JSONTokener;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +55,7 @@ public class SchemaValidator {
                 messageJson = new JSONObject(new JSONTokener(message));
             } catch (Exception e) {
                 resultBuilder.isValid(false);
-                resultBuilder.errors(List.of("消息不是有效的JSON格式: " + e.getMessage()));
+                resultBuilder.errors(Collections.singletonList("消息不是有效的JSON格式: " + e.getMessage()));
                 resultBuilder.validationTime(System.currentTimeMillis() - startTime);
                 return resultBuilder.build();
             }
@@ -86,7 +87,7 @@ public class SchemaValidator {
         } catch (Exception e) {
             // 其他错误（如Schema解析失败）
             resultBuilder.isValid(false);
-            resultBuilder.errors(List.of("验证失败: " + e.getMessage()));
+            resultBuilder.errors(Collections.singletonList("验证失败: " + e.getMessage()));
             
             log.error("消息验证异常: ruleId={}", ruleId, e);
         }

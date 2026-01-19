@@ -52,8 +52,10 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
         allSessions.put(session.getId(), session);
         
         // 发送欢迎消息
-        sendMessage(session, createWsMessage("connection_established", 
-                Map.of("sessionId", session.getId(), "timestamp", System.currentTimeMillis())));
+        Map<String, Object> data = new HashMap<>();
+        data.put("sessionId", session.getId());
+        data.put("timestamp", System.currentTimeMillis());
+        sendMessage(session, createWsMessage("connection_established", data));
     }
     
     @Override
@@ -89,7 +91,9 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
                 
             } else if ("ping".equals(type)) {
                 // 心跳响应
-                sendMessage(session, createWsMessage("pong", Map.of("timestamp", System.currentTimeMillis())));
+                Map<String, Object> pongData = new HashMap<>();
+                pongData.put("timestamp", System.currentTimeMillis());
+                sendMessage(session, createWsMessage("pong", pongData));
             }
             
         } catch (Exception e) {
@@ -119,8 +123,10 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
         log.info("WebSocket订阅: sessionId={}, subscriberId={}", session.getId(), subscriberId);
         
         // 发送订阅确认
-        sendMessage(session, createWsMessage("subscribed", 
-                Map.of("subscriberId", subscriberId, "timestamp", System.currentTimeMillis())));
+        Map<String, Object> subData = new HashMap<>();
+        subData.put("subscriberId", subscriberId);
+        subData.put("timestamp", System.currentTimeMillis());
+        sendMessage(session, createWsMessage("subscribed", subData));
     }
     
     /**
@@ -137,8 +143,10 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
         }
         
         // 发送取消订阅确认
-        sendMessage(session, createWsMessage("unsubscribed", 
-                Map.of("subscriberId", subscriberId, "timestamp", System.currentTimeMillis())));
+        Map<String, Object> unsubData = new HashMap<>();
+        unsubData.put("subscriberId", subscriberId);
+        unsubData.put("timestamp", System.currentTimeMillis());
+        sendMessage(session, createWsMessage("unsubscribed", unsubData));
     }
     
     /**
@@ -264,7 +272,9 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
      * @param error 错误信息
      */
     private void sendError(WebSocketSession session, String error) {
-        sendMessage(session, createWsMessage("error", Map.of("message", error)));
+        Map<String, Object> errorData = new HashMap<>();
+        errorData.put("message", error);
+        sendMessage(session, createWsMessage("error", errorData));
     }
     
     /**

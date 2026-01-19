@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -114,7 +115,7 @@ public class ValidationEngine {
             return ValidationResult.builder()
                     .messageId(message.getMessageId())
                     .isValid(false)
-                    .errors(List.of("验证异常: " + e.getMessage()))
+                    .errors(Collections.singletonList("验证异常: " + e.getMessage()))
                     .build();
         }
     }
@@ -150,7 +151,7 @@ public class ValidationEngine {
                 result = ValidationResult.builder()
                         .ruleId(rule.getRuleId())
                         .isValid(false)
-                        .errors(List.of("不支持的验证类型: " + rule.getType()))
+                        .errors(Collections.singletonList("不支持的验证类型: " + rule.getType()))
                         .build();
         }
         
