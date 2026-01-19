@@ -9,8 +9,8 @@ import websocketService from '../services/websocket'
 export const useMessageStore = defineStore('message', () => {
   // ========== 状态 ==========
   
-  // 消息列表（按订阅客户端ID分组）
-  const messagesBySubscriber = ref(new Map())
+  // 消息列表（按订阅客户端ID分组）- 使用响应式对象代替Map
+  const messagesBySubscriber = ref({})
   
   // 当前查看的订阅客户端ID
   const currentSubscriberId = ref(null)
@@ -44,7 +44,7 @@ export const useMessageStore = defineStore('message', () => {
   // 当前订阅客户端的消息列表
   const currentMessages = computed(() => {
     if (!currentSubscriberId.value) return []
-    return messagesBySubscriber.value.get(currentSubscriberId.value) || []
+    return messagesBySubscriber.value[currentSubscriberId.value] || []
   })
   
   // 过滤后的消息列表
@@ -121,22 +121,33 @@ export const useMessageStore = defineStore('message', () => {
    * 添加新消息（WebSocket推送时调用）
    */
   const addMessage = (message) => {
-    if (paused.value) return
+    if (paused.value) {
+      console.log('⏸️ 消息接收已暂停，忽略消息')
+      return
+    }
+    
+    console.log('📩 收到WebSocket推送消息:', {
+      subscriberId: message.subscriberId,
+      topic: message.topic,
+      messageId: message.messageId
+    })
     
     const subscriberId = message.subscriberId
-    if (!messagesBySubscriber.value.has(subscriberId)) {
-      messagesBySubscriber.value.set(subscriberId, [])
-    }
     
-    const messages = messagesBySubscriber.value.get(subscriberId)
+    // 确保订阅客户端有消息数组
+    if (!messagesBySubscriber.value[subscriberId]) {
+      messagesBySubscriber.value[subscriberId] = []
+    }
     
     // 添加到列表开头
-    messages.unshift(message)
+    messagesBySubscriber.value[subscriberId].unshift(message)
     
     // 限制消息数量（保留最近1000条）
-    if (messages.length > 1000) {
-      messages.pop()
+    if (messagesBySubscriber.value[subscriberId].length > 1000) {
+      messagesBySubscriber.value[subscriberId].pop()
     }
+    
+    console.log(`✅ 消息已添加到 ${subscriberId}，当前消息数: ${messagesBySubscriber.value[subscriberId].length}`)
   }
   
   /**
@@ -146,7 +157,8 @@ export const useMessageStore = defineStore('message', () => {
     try {
       const response = await messageService.clearMessages(subscriberId)
       if (response.data.code === 200) {
-        messagesBySubscriber.value.set(subscriberId, [])
+        messagesBySubscriber.value[subscriberId] = []
+        console.log(`🗑️ 清空消息: ${subscriberId}`)
         return true
       } else {
         throw new Error(response.data.message || '清空失败')
@@ -196,16 +208,21 @@ export const useMessageStore = defineStore('message', () => {
    * 设置当前查看的订阅客户端
    */
   const setCurrentSubscriber = async (subscriberId) => {
+    console.log('🔄 切换订阅客户端:', subscriberId)
     currentSubscriberId.value = subscriberId
     
     // 加载该订阅客户端的消息
-    if (subscriberId && !messagesBySubscriber.value.has(subscriberId)) {
+    if (subscriberId && !messagesBySubscriber.value[subscriberId]) {
+      console.log('📡 首次查看，加载消息历史...')
       await fetchMessages(subscriberId)
     }
     
     // WebSocket订阅该客户端的消息
     if (subscriberId && websocketService.isConnected()) {
+      console.log('📡 WebSocket订阅:', subscriberId)
       websocketService.subscribe(subscriberId)
+    } else if (subscriberId) {
+      console.warn('⚠️ WebSocket未连接，无法订阅')
     }
   }
   

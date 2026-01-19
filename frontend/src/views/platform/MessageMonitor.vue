@@ -156,7 +156,21 @@
           </div>
         </div>
 
-        <el-empty v-if="messageStore.filteredMessages.length === 0" description="暂无消息" />
+        <el-empty v-if="messageStore.filteredMessages.length === 0">
+          <template #description>
+            <div>
+              <p v-if="!currentSubscriberId" style="color: #909399;">请先选择订阅客户端</p>
+              <p v-else-if="!subscriberStore.subscribers.find(s => s.subscriberId === currentSubscriberId)?.connected" style="color: #F56C6C;">
+                订阅客户端未连接到MQTT Broker，请先启动订阅客户端
+              </p>
+              <p v-else style="color: #909399;">
+                暂无消息，等待设备发送数据...
+                <br />
+                <small>确保设备已启动并正在发送消息到订阅的topic</small>
+              </p>
+            </div>
+          </template>
+        </el-empty>
       </div>
     </el-card>
   </div>
@@ -282,20 +296,38 @@ watch(() => messageStore.filteredMessages.length, () => {
 
 // WebSocket消息处理
 const handleWebSocketMessage = (data) => {
+  console.log('🔔 MessageMonitor收到WebSocket消息:', data)
   messageStore.addMessage(data)
 }
 
 onMounted(async () => {
+  console.log('🚀 消息监控页面加载')
+  
+  // 确保WebSocket已连接
+  if (!websocketService.isConnected()) {
+    console.log('🔌 WebSocket未连接，开始连接...')
+    websocketService.connect()
+    // 等待连接建立
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  } else {
+    console.log('✅ WebSocket已连接')
+  }
+  
   // 加载订阅客户端列表
   await subscriberStore.fetchSubscribers()
+  console.log('📋 订阅客户端列表数量:', subscriberStore.subscribers.length)
 
   // 如果有订阅客户端，默认选择第一个
   if (subscriberStore.subscribers.length > 0) {
     currentSubscriberId.value = subscriberStore.subscribers[0].subscriberId
+    console.log('🎯 默认选择订阅客户端:', currentSubscriberId.value)
     await handleSubscriberChange(currentSubscriberId.value)
+  } else {
+    console.warn('⚠️ 没有订阅客户端')
   }
 
   // 监听WebSocket消息
+  console.log('👂 注册WebSocket消息监听器')
   websocketService.on('mqtt_message', handleWebSocketMessage)
 })
 
