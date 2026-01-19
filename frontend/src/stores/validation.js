@@ -52,7 +52,7 @@ export const useValidationStore = defineStore('validation', () => {
     
     try {
       const response = await validationService.getAllRules()
-      if (response.data.success) {
+      if (response.data.code === 200) {
         rules.value = response.data.data || []
       } else {
         error.value = response.data.message || '加载失败'
@@ -76,7 +76,7 @@ export const useValidationStore = defineStore('validation', () => {
       }
       
       const response = await validationService.createRule(rule)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchRules()
         return rule.ruleId
       } else {
@@ -94,7 +94,7 @@ export const useValidationStore = defineStore('validation', () => {
   const updateRule = async (ruleId, rule) => {
     try {
       const response = await validationService.updateRule(ruleId, rule)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchRules()
         return true
       } else {
@@ -112,7 +112,7 @@ export const useValidationStore = defineStore('validation', () => {
   const deleteRule = async (ruleId) => {
     try {
       const response = await validationService.deleteRule(ruleId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         const index = rules.value.findIndex(r => r.ruleId === ruleId)
         if (index !== -1) {
           rules.value.splice(index, 1)
@@ -138,7 +138,7 @@ export const useValidationStore = defineStore('validation', () => {
   const testRule = async (ruleId, sampleMessage) => {
     try {
       const response = await validationService.testRule(ruleId, sampleMessage)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         return response.data.data
       } else {
         throw new Error(response.data.message || '测试失败')
@@ -155,7 +155,7 @@ export const useValidationStore = defineStore('validation', () => {
   const fetchStatistics = async () => {
     try {
       const response = await validationService.getValidationStatistics()
-      if (response.data.success) {
+      if (response.data.code === 200) {
         statistics.value = response.data.data
         return response.data.data
       } else {
@@ -173,7 +173,7 @@ export const useValidationStore = defineStore('validation', () => {
   const associateTopic = async (topic, ruleId) => {
     try {
       const response = await validationService.associateTopicToRule(topic, ruleId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         return true
       } else {
         throw new Error(response.data.message || '关联失败')

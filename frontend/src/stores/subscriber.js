@@ -50,7 +50,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
     
     try {
       const response = await subscriberService.getAllSubscribers()
-      if (response.data.success) {
+      if (response.data.code === 200) {
         subscribers.value = response.data.data || []
       } else {
         error.value = response.data.message || '加载失败'
@@ -69,7 +69,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const createSubscriber = async (config) => {
     try {
       const response = await subscriberService.createSubscriber(config)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers() // 重新加载列表
         return response.data.data
       } else {
@@ -87,7 +87,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const updateSubscriber = async (subscriberId, config) => {
     try {
       const response = await subscriberService.updateSubscriber(subscriberId, config)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers()
         return true
       } else {
@@ -105,7 +105,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const deleteSubscriber = async (subscriberId) => {
     try {
       const response = await subscriberService.deleteSubscriber(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         // 从列表中移除
         const index = subscribers.value.findIndex(s => s.subscriberId === subscriberId)
         if (index !== -1) {
@@ -133,7 +133,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const startSubscriber = async (subscriberId) => {
     try {
       const response = await subscriberService.startSubscriber(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers()
         return true
       } else {
@@ -151,7 +151,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const stopSubscriber = async (subscriberId) => {
     try {
       const response = await subscriberService.stopSubscriber(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers()
         return true
       } else {
@@ -169,7 +169,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const updateTopics = async (subscriberId, topics) => {
     try {
       const response = await subscriberService.updateTopics(subscriberId, topics)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers()
         return true
       } else {
@@ -187,7 +187,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const fetchSubscriberInfo = async (subscriberId) => {
     try {
       const response = await subscriberService.getSubscriberInfo(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         return response.data.data
       } else {
         throw new Error(response.data.message || '获取详情失败')
@@ -204,7 +204,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const fetchStatistics = async (subscriberId) => {
     try {
       const response = await subscriberService.getStatistics(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         return response.data.data
       } else {
         throw new Error(response.data.message || '获取统计失败')
@@ -221,7 +221,7 @@ export const useSubscriberStore = defineStore('subscriber', () => {
   const importSubscribers = async (configs) => {
     try {
       const response = await subscriberService.importSubscribers(configs)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         await fetchSubscribers()
         return response.data.data
       } else {

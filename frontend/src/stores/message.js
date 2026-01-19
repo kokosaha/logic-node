@@ -103,7 +103,7 @@ export const useMessageStore = defineStore('message', () => {
         ...filter.value
       })
       
-      if (response.data.success) {
+      if (response.data.code === 200) {
         const messages = response.data.data || []
         messagesBySubscriber.value.set(subscriberId, messages)
       } else {
@@ -145,7 +145,7 @@ export const useMessageStore = defineStore('message', () => {
   const clearMessages = async (subscriberId) => {
     try {
       const response = await messageService.clearMessages(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         messagesBySubscriber.value.set(subscriberId, [])
         return true
       } else {
@@ -163,7 +163,7 @@ export const useMessageStore = defineStore('message', () => {
   const fetchInvalidMessages = async (subscriberId, ruleId = null) => {
     try {
       const response = await messageService.getInvalidMessages(subscriberId, ruleId, filter.value.limit)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         return response.data.data || []
       } else {
         throw new Error(response.data.message || '加载失败')
@@ -180,7 +180,7 @@ export const useMessageStore = defineStore('message', () => {
   const fetchBufferStats = async (subscriberId) => {
     try {
       const response = await messageService.getMessageStats(subscriberId)
-      if (response.data.success) {
+      if (response.data.code === 200) {
         bufferStats.value = response.data.data
         return response.data.data
       } else {
